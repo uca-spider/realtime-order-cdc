@@ -1,0 +1,35 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    # Read the schema straight from the goose migrations (single source of
+    # truth). sqlc understands the "-- +goose Up/Down" markers and only applies
+    # the Up portions.
+    schema: "migrations"
+    queries: "queries"
+    gen:
+      go:
+        package: "db"
+        out: "internal/store/db"
+        sql_package: "pgx/v5"
+        # Generate a Querier interface so the store/service layers can depend on
+        # an interface (easy to mock in unit tests) instead of the concrete type.
+        emit_interface: true
+        # Return an empty slice instead of nil for :many queries with no rows,
+        # which serializes to [] rather than null later.
+        emit_empty_slices: true
+        # We deliberately do NOT serialize DB-row structs as JSON (the HTTP layer
+        # uses its own DTOs), so no json tags on generated models.
+        emit_json_tags: false
+        overrides:
+          # Map NUMERIC to shopspring/decimal for exact money arithmetic
+          # (see docs/adr/0002-money-representation.md). The pgx decimal codec
+          # is registered on the connection pool in a later step.
+          - db_type: "pg_catalog.numeric"
+            go_type:
+              import: "github.com/shopspring/decimal"
+              type: "Decimal"
+          - db_type: "pg_catalog.numeric"
+            nullable: true
+            go_type:
+              import: "github.com/shopspring/decimal"
+              type: "NullDecimal"

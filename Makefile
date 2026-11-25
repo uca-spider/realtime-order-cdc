@@ -5,17 +5,22 @@
 # which phase/step will add them, so `make` always stays usable.
 
 SHELL := /bin/bash
-COMPOSE := docker compose -f infra/docker-compose.yml
-ORDER_API := ./services/order-api
 
 # Load .env (if present) so DATABASE_URL etc. are available to targets.
+# This MUST come before any variable that references these values (e.g. GOOSE),
+# because `:=` expands immediately at the line where it is defined.
 ifneq (,$(wildcard .env))
 include .env
 export
 endif
 
-.PHONY: help up down reset logs migrate seed tidy test test-integration lint \
-        connector dbt load demo
+COMPOSE := docker compose --env-file .env -f infra/docker-compose.yml
+ORDER_API := ./services/order-api
+MIGRATIONS_DIR := services/order-api/migrations
+GOOSE := goose -dir $(MIGRATIONS_DIR) postgres "$(DATABASE_URL)"
+
+.PHONY: help up down reset logs migrate migrate-down migrate-status migrate-create \
+        seed generate tidy run test test-integration lint connector dbt load demo
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -35,13 +40,28 @@ logs: ## Tail stack logs
 	$(COMPOSE) logs -f
 
 ## ---- database ----
-migrate: ## Run DB migrations (goose)
-	@echo "migrate: not implemented yet (Phase 1, step 3)"
+migrate: ## Apply all pending migrations
+	$(GOOSE) up
+
+migrate-down: ## Roll back the most recent migration
+	$(GOOSE) down
+
+migrate-status: ## Show which migrations have been applied
+	$(GOOSE) status
+
+migrate-create: ## Create a new SQL migration: make migrate-create name=add_foo
+	goose -dir $(MIGRATIONS_DIR) create $(name) sql
 
 seed: ## Load seed data (~50 products, ~200 users)
 	@echo "seed: not implemented yet (Phase 1, step 5)"
 
 ## ---- Go ----
+generate: ## Generate type-safe Go code from SQL (sqlc)
+	cd $(ORDER_API) && sqlc generate
+
+run: ## Run the API locally (loads .env via the Makefile)
+	cd $(ORDER_API) && go run ./cmd/order-api
+
 tidy: ## Tidy module dependencies
 	cd $(ORDER_API) && go mod tidy
 

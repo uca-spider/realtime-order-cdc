@@ -41,7 +41,7 @@ Pinned toolchain for this environment:
 | Docker         | 29.8.0  |
 | Docker Compose | v5.5.1  |
 | GNU Make       | 4.4.1   |
-| sqlc           | v1.27.0 |
+| sqlc           | v1.31.1 |
 | goose          | v3.22.1 |
 | golangci-lint  | v1.62.2 |
 
