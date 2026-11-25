@@ -1,0 +1,21 @@
+# Secrets / local env (never commit real secrets)
+.env
+.env.local
+.env.*.local
+
+# Go build output
+/bin/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Test / tooling caches
+.golangci-cache/
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+.idea/
+
+# Note: go.work, go.work.sum and .env.example ARE committed on purpose.

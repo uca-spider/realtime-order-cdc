@@ -1,0 +1,6 @@
+go 1.27.4
+
+// Go workspace for the repository's modules.
+// Phase 1 only builds order-api; the consumer modules under ./consumers
+// are added to this workspace in Phase 2/3 when they are created.
+use ./services/order-api

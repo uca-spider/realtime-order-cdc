@@ -1,0 +1,16 @@
+# Normalize all text files to LF in the repository.
+# We edit on the Windows filesystem (/mnt/c) but run everything inside WSL,
+# so forcing LF keeps the Makefile and shell scripts from breaking on CRLF.
+* text=auto eol=lf
+
+*.go    text eol=lf
+*.sql   text eol=lf
+*.sh    text eol=lf
+*.yaml  text eol=lf
+*.yml   text eol=lf
+Makefile text eol=lf
+
+# Binary files git should not touch
+*.png binary
+*.gif binary
+*.jpg binary
