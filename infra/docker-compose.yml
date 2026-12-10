@@ -1,0 +1,54 @@
+# Local development stack.
+# Phase 1: PostgreSQL + Redis only. Kafka, Debezium, ClickHouse, Prometheus
+# and Grafana are added to this file in later phases.
+#
+# Run via the Makefile from the repo root: `make up`, `make down`, `make logs`.
+# Requires a `.env` file at the repo root (copy it from .env.example first).
+
+# Explicit project name so volumes/containers are named consistently
+# (otherwise Compose would name the project after the "infra" directory).
+name: realtime-order-cdc
+
+services:
+  postgres:
+    image: postgres:17.6
+    container_name: shop-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-shop}
+      POSTGRES_USER: ${POSTGRES_USER:-shop}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-shop_dev_password}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # Named volume keeps the data outside the container, so `make down`
+      # (without -v) stops the DB without wiping its data.
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # pg_isready exits 0 only once Postgres accepts connections, so later
+      # steps (migrations, the API) can wait for a *real* ready state instead
+      # of guessing with a sleep.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-shop} -d ${POSTGRES_DB:-shop}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: shop-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    # Light persistence (RDB snapshot) so cached data survives a restart.
+    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
