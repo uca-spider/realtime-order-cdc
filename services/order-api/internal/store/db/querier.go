@@ -10,7 +10,13 @@ import (
 
 type Querier interface {
 	CreateProduct(ctx context.Context, arg CreateProductParams) (Product, error)
+	// The UNIQUE constraint on email is what actually prevents duplicate accounts.
+	// A "SELECT first, then INSERT" check would still race under concurrency, so the
+	// handler relies on the constraint violation (SQLSTATE 23505) instead.
+	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	GetProductByID(ctx context.Context, id int64) (Product, error)
+	GetUserByEmail(ctx context.Context, email string) (User, error)
+	GetUserByID(ctx context.Context, id int64) (User, error)
 	ListProducts(ctx context.Context, arg ListProductsParams) ([]Product, error)
 	UpdateProduct(ctx context.Context, arg UpdateProductParams) (Product, error)
 }
