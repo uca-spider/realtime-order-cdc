@@ -1,40 +1,72 @@
 // Command order-api is the HTTP API for the real-time order platform.
-//
-// Phase 1: for now this entrypoint loads configuration and verifies the
-// database connection. The HTTP server, routing and handlers are wired in the
-// next steps.
 package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/uca-spider/realtime-order-cdc/services/order-api/internal/config"
+	apihttp "github.com/uca-spider/realtime-order-cdc/services/order-api/internal/http"
 	"github.com/uca-spider/realtime-order-cdc/services/order-api/internal/store"
 )
 
 func main() {
+	// main stays tiny: run() returns an error so every failure path is handled
+	// in one place and deferred cleanups actually run (os.Exit skips defers).
+	if err := run(); err != nil {
+		slog.Error("order-api exited with error", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
 	cfg, err := config.Load()
 	if err != nil {
-		logger.Error("load config", "err", err)
-		os.Exit(1)
+		return fmt.Errorf("load config: %w", err)
 	}
 
-	ctx := context.Background()
+	// Cancel on SIGINT/SIGTERM so the same shutdown path serves Ctrl-C locally
+	// and `docker stop` in a container.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	st, err := store.New(ctx, cfg.DatabaseURL)
 	if err != nil {
-		logger.Error("connect to database", "err", err)
-		os.Exit(1)
+		return fmt.Errorf("connect to database: %w", err)
 	}
 	defer st.Close()
 
-	logger.Info("order-api started",
-		"env", cfg.AppEnv,
-		"http_port", cfg.HTTPPort,
-		"database", "connected",
-	)
-	// TODO(next step): start the HTTP server and block until shutdown.
+	srv := apihttp.New(cfg, logger, st)
+
+	// Serve in its own goroutine so we can wait on either a listen error or a
+	// shutdown signal, whichever comes first.
+	errCh := make(chan error, 1)
+	go func() {
+		logger.Info("order-api listening", "addr", srv.Addr(), "env", cfg.AppEnv)
+		errCh <- srv.Start()
+	}()
+
+	select {
+	case err := <-errCh:
+		return fmt.Errorf("http server: %w", err)
+	case <-ctx.Done():
+		logger.Info("shutdown signal received, draining in-flight requests")
+	}
+
+	// Bounded grace period: finish what is in flight, then give up.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return fmt.Errorf("graceful shutdown: %w", err)
+	}
+
+	logger.Info("order-api stopped cleanly")
+	return nil
 }

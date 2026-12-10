@@ -51,6 +51,11 @@ func New(ctx context.Context, databaseURL string) (*Store, error) {
 	return &Store{Pool: pool, Queries: db.New(pool)}, nil
 }
 
+// Ping verifies the database is reachable. The HTTP readiness probe uses it.
+func (s *Store) Ping(ctx context.Context) error {
+	return s.Pool.Ping(ctx)
+}
+
 // Close releases all pooled connections.
 func (s *Store) Close() {
 	s.Pool.Close()
